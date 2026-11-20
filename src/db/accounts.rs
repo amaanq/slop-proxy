@@ -3,6 +3,7 @@ use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, Value, ValueRef};
 use rusqlite::{Row, params};
 
 use crate::db::Db;
+use crate::gemini::cloudcode::CloudCode;
 use crate::oauth::TokenSet;
 use crate::provider::{AuthMode, Provider};
 
@@ -51,6 +52,7 @@ pub struct Account {
    pub refresh_token: String,
    pub http_referer: Option<String>,
    pub turn_state: Option<String>,
+   pub cloudcode: Option<CloudCode>,
    pub access_expires_at: Option<i64>,
    pub status: AccountStatus,
    pub cooldown_until: Option<i64>,
@@ -82,6 +84,7 @@ fn from_row(row: &Row) -> rusqlite::Result<Account> {
       refresh_token: row.get("refresh_token")?,
       http_referer: row.get("http_referer")?,
       turn_state: row.get("turn_state")?,
+      cloudcode: row.get("cloudcode")?,
       access_expires_at: row.get("access_expires_at")?,
       status: row.get("status")?,
       cooldown_until: row.get("cooldown_until")?,
@@ -89,7 +92,7 @@ fn from_row(row: &Row) -> rusqlite::Result<Account> {
    })
 }
 
-const COLS: &str = "id, provider, provider_account_id, trusted, reserved, egress, auth_mode, email, label, plan_type, access_token, refresh_token, http_referer, turn_state, access_expires_at, status, cooldown_until, disabled_reason, allowed_users";
+const COLS: &str = "id, provider, provider_account_id, trusted, reserved, egress, auth_mode, email, label, plan_type, access_token, refresh_token, http_referer, turn_state, cloudcode, access_expires_at, status, cooldown_until, disabled_reason, allowed_users";
 
 pub enum AccountField {
    Trusted(bool),
@@ -123,6 +126,7 @@ pub struct NewAccount<'a> {
    pub plan: Option<&'a str>,
    pub tokens: &'a TokenSet,
    pub auth_mode: AuthMode,
+   pub cloudcode: Option<&'a CloudCode>,
 }
 
 impl Db {
@@ -135,18 +139,21 @@ impl Db {
          plan: plan_type,
          tokens,
          auth_mode,
+         cloudcode,
       } = account;
       let provider_account_id = provider_account_id.to_owned();
       let email = email.map(str::to_owned);
       let label = label.map(str::to_owned);
       let plan_type = plan_type.map(str::to_owned);
       let tokens = tokens.clone();
+      let cloudcode = cloudcode.cloned();
       self.call(move |conn| {
       conn.execute(
-            "INSERT INTO accounts (provider, provider_account_id, email, label, plan_type, access_token, refresh_token, access_expires_at, last_refresh_at, auth_mode)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, unixepoch(), ?9)
+            "INSERT INTO accounts (provider, provider_account_id, email, label, plan_type, access_token, refresh_token, access_expires_at, last_refresh_at, auth_mode, cloudcode)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, unixepoch(), ?9, ?10)
              ON CONFLICT(provider, provider_account_id) DO UPDATE SET
                auth_mode = excluded.auth_mode,
+               cloudcode = excluded.cloudcode,
                email = excluded.email,
                label = COALESCE(excluded.label, label),
                plan_type = excluded.plan_type,
@@ -168,6 +175,7 @@ impl Db {
                 tokens.refresh_token,
                 tokens.expires_at,
                 auth_mode,
+                cloudcode,
             ],
         )?;
       let id = conn.query_row(

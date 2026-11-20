@@ -60,9 +60,14 @@ impl Backend for GeminiClient {
       &self,
       token: &str,
       slot: &Slot,
-      _route: Route<'_>,
+      route: Route<'_>,
       req: &Self::Request,
    ) -> Result<Self::Response, SendError> {
+      if let Some(ref account) = slot.cloudcode {
+         return self
+            .cloud_code(token, account, route.session_key, req)
+            .await;
+      }
       match *req {
          Call::OpenAi(ref body) => {
             Self::post(self, token, slot.http_referer.as_deref(), body).await
@@ -95,8 +100,9 @@ impl Pool<GeminiClient> {
    /// there is nothing to merge across accounts.
    pub async fn models(&self) -> Option<Vec<ListedModel>> {
       self
-         .first_answer(async |backend, key, slot| {
-            backend.models(key, slot.http_referer.as_deref()).await
+         .first_answer(async |backend, key, slot| match slot.cloudcode {
+            Some(ref account) => backend.cloud_code_models(key, account).await,
+            None => backend.models(key, slot.http_referer.as_deref()).await,
          })
          .await
    }

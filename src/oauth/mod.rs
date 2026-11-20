@@ -1,6 +1,7 @@
 pub mod anthropic;
 pub mod copilot;
 pub mod glm;
+pub mod google;
 pub mod jwt;
 pub mod refresh;
 
@@ -269,6 +270,7 @@ async fn finish_login(
          plan,
          tokens,
          auth_mode: AuthMode::OAuth,
+         cloudcode: None,
       })
       .await?;
    let plan = plan

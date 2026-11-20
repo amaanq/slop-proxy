@@ -302,6 +302,7 @@ mod tests {
             expires_at: Some(clock::unix_now() + 3600),
          },
          auth_mode: AuthMode::OAuth,
+         cloudcode: None,
       })
       .await
       .unwrap();
@@ -390,6 +391,7 @@ mod tests {
                   expires_at: Some(now + 3600),
                },
                auth_mode: AuthMode::OAuth,
+               cloudcode: None,
             })
             .await
             .unwrap();

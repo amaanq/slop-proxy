@@ -3,10 +3,12 @@ use crate::codex::models::ModelsResponse;
 use crate::codex::turn_state::TurnState;
 use crate::db::Db;
 use crate::db::accounts::{Account, AccountField, AccountStatus};
+use crate::gemini::cloudcode::CloudCode;
 use crate::oauth;
 use crate::oauth::TokenSet;
 use crate::oauth::anthropic;
 use crate::oauth::copilot;
+use crate::oauth::google;
 use crate::oauth::jwt;
 use crate::oauth::refresh::{RefreshError, refresh_at};
 use crate::provider::{AuthMode, Provider};
@@ -26,6 +28,7 @@ pub struct Slot {
    pub auth_mode: AuthMode,
    pub plan: Option<String>,
    pub http_referer: Option<String>,
+   pub cloudcode: Option<CloudCode>,
    pub catalog_refresh: Arc<Mutex<()>>,
    credentials: Arc<Mutex<Credentials>>,
    state: Arc<Mutex<SlotState>>,
@@ -591,6 +594,9 @@ impl Slots {
             .await
          },
          Provider::Copilot => copilot::mint(token).await,
+         Provider::Gemini if let Some(ref account) = slot.cloudcode => {
+            google::refresh(account.client, token).await
+         },
          Provider::Gemini
          | Provider::Glm
          | Provider::DeepSeek
@@ -796,6 +802,7 @@ fn slot_matches(slot: &Slot, account: &Account) -> bool {
       &slot.plan,
       &slot.display,
       &slot.http_referer,
+      &slot.cloudcode,
       &slot.allowed_users,
    ) == (
       account.trusted,
@@ -804,6 +811,7 @@ fn slot_matches(slot: &Slot, account: &Account) -> bool {
       &account.plan_type,
       &display_for(account),
       &account.http_referer,
+      &account.cloudcode,
       &account.allowed_users,
    )
 }
@@ -838,6 +846,7 @@ fn slot_from_account(account: Account) -> Slot {
       auth_mode: account.auth_mode,
       plan: account.plan_type,
       http_referer: account.http_referer,
+      cloudcode: account.cloudcode,
       display,
       credentials: Arc::new(Mutex::new(Credentials {
          access_token: account.access_token,
@@ -875,6 +884,7 @@ fn test_slot(id: i64, trusted: bool, provider: Provider) -> Slot {
       },
       plan: None,
       http_referer: None,
+      cloudcode: None,
       credentials: Arc::new(Mutex::new(Credentials {
          access_token: "at".into(),
          refresh_token: "rt".into(),
@@ -1014,6 +1024,7 @@ mod concurrency_tests {
             expires_at: None,
          },
          auth_mode: AuthMode::OAuth,
+         cloudcode: None,
       })
       .await
       .unwrap();

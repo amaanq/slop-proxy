@@ -48,6 +48,7 @@ async fn gateway(
       plan: None,
       tokens: &tokens,
       auth_mode: AuthMode::ApiKey,
+      cloudcode: None,
    }];
    let cfg = Config {
       experiential: RelayConfig {

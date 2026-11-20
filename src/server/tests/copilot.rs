@@ -54,6 +54,7 @@ async fn proxy(base_url: String) -> (String, Db) {
       plan: None,
       tokens: &tokens,
       auth_mode: AuthMode::OAuth,
+      cloudcode: None,
    }];
    let cfg = Config {
       copilot: CopilotConfig {

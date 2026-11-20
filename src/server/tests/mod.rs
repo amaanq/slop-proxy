@@ -136,6 +136,7 @@ async fn spawn_proxy_at(
       plan: Some("plus"),
       tokens: &tokens,
       auth_mode: AuthMode::OAuth,
+      cloudcode: None,
    }];
    if anthropic_base.is_some() {
       accounts.push(NewAccount {
@@ -146,6 +147,7 @@ async fn spawn_proxy_at(
          plan: None,
          tokens: &tokens,
          auth_mode: AuthMode::OAuth,
+         cloudcode: None,
       });
    }
    let cfg = Config {
@@ -525,6 +527,7 @@ async fn spawn_proxy_with_gemini_reply(
       plan: None,
       tokens: &tokens,
       auth_mode: AuthMode::ApiKey,
+      cloudcode: None,
    }];
    let cfg = Config {
       gemini: GeminiConfig {

@@ -23,6 +23,7 @@ async fn spawn_proxy_with_codex_status(status: StatusCode) -> (String, Db) {
       plan: Some("plus"),
       tokens: &tokens,
       auth_mode: AuthMode::OAuth,
+      cloudcode: None,
    }];
    let cfg = Config {
       codex: CodexConfig {

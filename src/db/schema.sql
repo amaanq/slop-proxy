@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   refresh_token       TEXT    NOT NULL,
   http_referer        TEXT,
   turn_state          TEXT,
+  cloudcode           TEXT,
   access_expires_at   INTEGER,
   last_refresh_at     INTEGER,
   status              TEXT    NOT NULL DEFAULT 'active',

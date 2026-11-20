@@ -94,6 +94,19 @@ slop-proxy accounts add-key \
 Referrer-restricted keys use Google's native Gemini surface because its
 OpenAI-compatible endpoint drops the referrer before validating the key.
 
+A Google account joins the same pool through Antigravity or Gemini CLI's
+OAuth client. Each client has its own quota, so one account can log in
+through both.
+
+```sh
+slop-proxy login --provider gemini                     # Antigravity
+slop-proxy login --provider gemini --client gemini-cli
+```
+
+Antigravity redirects to a localhost page that does not load. Paste its
+full URL from the address bar. Login onboards the account to Cloud Code's
+free tier when it has no project yet.
+
 ## Experiential keys
 
 Add a gateway key and opt models into its messages endpoint.

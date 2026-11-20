@@ -18,10 +18,12 @@ use crate::db::accounts::NewAccount;
 use crate::db::accounts::{Account, AccountField, AccountStatus};
 use crate::db::tokens;
 use crate::db::tokens::TokenLimits;
+use crate::gemini::cloudcode::GoogleClient;
 use crate::oauth;
 use crate::oauth::anthropic;
 use crate::oauth::copilot;
 use crate::oauth::glm;
+use crate::oauth::google;
 use crate::pool::codex::CodexPool;
 use crate::provider::{AuthMode, Provider};
 use crate::server;
@@ -58,6 +60,10 @@ pub enum Command {
       /// Which backend to log in to
       #[pound(long, default = "openai")]
       provider: Provider,
+
+      /// The Google client a gemini login signs in as
+      #[pound(long, default = "antigravity")]
+      client: GoogleClient,
    },
    /// Manage stored accounts
    Accounts {
@@ -211,12 +217,16 @@ pub async fn run(args: Cli, cfg: Config) -> Result<()> {
    let db = Db::open(&cfg.db_path)?;
 
    match args.command {
-      Command::Login { label, provider } => match provider {
+      Command::Login {
+         label,
+         provider,
+         client,
+      } => match provider {
          Provider::OpenAi => oauth::login(&db, label).await,
          Provider::Anthropic => anthropic::login(&db, label).await,
          Provider::Copilot => copilot::login(&db, label).await,
-         Provider::Gemini
-         | Provider::DeepSeek
+         Provider::Gemini => google::login(&db, label, client).await,
+         Provider::DeepSeek
          | Provider::Experiential
          | Provider::OpenRouter
          | Provider::Radiance
@@ -364,6 +374,7 @@ async fn accounts_add_key(
          plan: None,
          tokens: &tokens,
          auth_mode,
+         cloudcode: None,
       })
       .await?;
    if let Some(referer) = referer {

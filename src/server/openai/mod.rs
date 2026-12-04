@@ -33,7 +33,7 @@ use crate::server::error::{Dialect, error_response, pool_error_response, transla
 use crate::server::facts::RequestFacts;
 use crate::server::pipeline::{self, Reply, apply_snapshot, dispatch_failed, translated};
 use crate::server::{
-   AppState, LogGuard, cache_key, copilot, gemini, log_error, log_rejected, log_usage,
+   AppState, LogGuard, cache_key, copilot, gemini, log_error, log_rejected, log_usage, radiance,
 };
 use crate::translate::chat::ChatRequest;
 use crate::translate::openai_req;
@@ -151,13 +151,15 @@ pub async fn chat_completions(
          req.reasoning_effort = req.reasoning_effort.or(resolved.effort);
          return copilot::chat_completions(state, auth, req, model, facts).await;
       },
+      Provider::Radiance => {
+         return radiance::chat_completions(state, auth, req, &body, resolved, facts).await;
+      },
       Provider::Zen if state.cfg.models.zen_dialect(&resolved.model) != ZenDialect::Messages => {},
       Provider::OpenAi => {},
       Provider::Glm
       | Provider::DeepSeek
       | Provider::Experiential
       | Provider::OpenRouter
-      | Provider::Radiance
       | Provider::Zen => {
          log_rejected(&state, &auth, "chat", &req.model);
          return translation_error(DIALECT, "this model is served over /v1/messages");
@@ -344,6 +346,13 @@ pub async fn models(
          .iter()
          .filter(|id| state.cfg.models.route(id) == Provider::Copilot)
          .map(|id| ModelEntry::new(id.clone(), "github", None)),
+   );
+   data.extend(
+      catalogs
+         .radiance
+         .iter()
+         .filter(|id| state.cfg.models.route(id) == Provider::Radiance)
+         .map(|id| ModelEntry::new(id.clone(), "radiance", None)),
    );
 
    Json(ModelList {

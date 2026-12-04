@@ -14,6 +14,7 @@ pub mod metrics;
 pub mod openai;
 pub mod pipeline;
 mod profile;
+mod radiance;
 pub mod relay;
 #[cfg(test)]
 mod tests;

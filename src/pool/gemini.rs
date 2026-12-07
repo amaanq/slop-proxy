@@ -1,9 +1,12 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::body::Bytes;
 
 use crate::translate::chat::ChatRequest;
 
+use crate::codex::models::{ModelInfo, ModelsResponse};
 use crate::gemini::client::{GeminiClient, GeminiResponse};
 use crate::gemini::types::ListedModel;
 use crate::pool::{Backend, Cooldown, Pool, Route, Slot};
@@ -96,14 +99,59 @@ impl Backend for GeminiClient {
 }
 
 impl Pool<GeminiClient> {
-   /// The first account that answers. Every key sees the same catalog, so
-   /// there is nothing to merge across accounts.
+   /// A cloud code login serves models no API key lists, so each account's
+   /// listing is kept for routing and the union is what clients see.
    pub async fn models(&self) -> Option<Vec<ListedModel>> {
-      self
-         .first_answer(async |backend, key, slot| match slot.cloudcode {
-            Some(ref account) => backend.cloud_code_models(key, account).await,
-            None => backend.models(key, slot.http_referer.as_deref()).await,
-         })
-         .await
+      let mut union = Option::<Vec<ListedModel>>::None;
+      for slot in self.slots.list().await {
+         if self.slots.is_disabled(&slot).await {
+            continue;
+         }
+
+         let Ok(token) = self.slots.fresh_token(&slot, false).await else {
+            continue;
+         };
+         let fetched = match slot.cloudcode {
+            Some(ref account) => self.backend.cloud_code_models(&token, account).await,
+            None => {
+               self
+                  .backend
+                  .models(&token, slot.http_referer.as_deref())
+                  .await
+            },
+         };
+         let listed = match fetched {
+            Ok(listed) => listed,
+            Err(err) => {
+               tracing::debug!("models for {}: {err}", slot.display);
+               continue;
+            },
+         };
+
+         let catalog = ModelsResponse {
+            models: listed
+               .iter()
+               .map(|model| ModelInfo {
+                  slug: model.id.clone(),
+                  visibility: None,
+                  supported_in_api: None,
+                  context_window: model.context_window,
+                  input_modalities: Vec::new(),
+                  service_tiers: Vec::new(),
+                  rest: BTreeMap::new(),
+               })
+               .collect(),
+            rest: BTreeMap::new(),
+         };
+         self.slots.note_catalog(&slot, Arc::new(catalog)).await;
+
+         let merged = union.get_or_insert_with(Vec::new);
+         for model in listed {
+            if !merged.iter().any(|seen| seen.id == model.id) {
+               merged.push(model);
+            }
+         }
+      }
+      union
    }
 }

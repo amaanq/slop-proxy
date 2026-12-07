@@ -15,7 +15,7 @@ use crate::upstream::{Classify, SendError, classify, json};
 const RULES: Classify = Classify {
    pass: |status| !matches!(status, 401 | 403 | 429 | 500..=599),
    reset_headers: &["x-ratelimit-reset-requests", "x-ratelimit-reset-tokens"],
-   dead_key: &["API key not valid"],
+   dead_key: &["Please pass a valid API key"],
    // A key restricted to an origin or with the API disabled answers
    // 403, and no retry on another account makes that key work.
    ..Classify::STRICT

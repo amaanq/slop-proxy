@@ -9,7 +9,7 @@ use crate::translate::chat::ChatRequest;
 use crate::codex::models::{ModelInfo, ModelsResponse};
 use crate::gemini::client::{GeminiClient, GeminiResponse};
 use crate::gemini::types::ListedModel;
-use crate::pool::{Backend, Cooldown, Pool, Route, Slot};
+use crate::pool::{AuthPolicy, Backend, Cooldown, Pool, Route, Slot};
 use crate::provider::Provider;
 use crate::translate::bridge::BridgeProtocol;
 use crate::upstream::SendError;
@@ -48,6 +48,7 @@ impl Backend for GeminiClient {
       base: RATE_LIMIT_COOLDOWN_SECS,
    };
    const STICKY_WAIT_SECS: i64 = STICKY_WAIT_SECS;
+   const ON_AUTH: AuthPolicy = AuthPolicy::RefreshOnce;
    type Request = Call;
    type Response = GeminiResponse;
 

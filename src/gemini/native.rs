@@ -130,6 +130,23 @@ pub fn request(req: &ChatRequest) -> Result<NativeRequest, NativeError> {
       });
    }
 
+   // Google checks the first call of each model turn. A parallel call that
+   // the client sent as its own message after another call's result opens a
+   // turn of its own with no signature, so it gets Google's documented skip.
+   for content in contents
+      .iter_mut()
+      .filter(|content| content.role.as_deref() == Some("model"))
+   {
+      if let Some(part) = content
+         .parts
+         .iter_mut()
+         .find(|part| part.function_call.is_some())
+         && part.thought_signature.is_none()
+      {
+         part.thought_signature = Some("skip_thought_signature_validator".into());
+      }
+   }
+
    Ok(NativeRequest {
       model,
       streaming: req.stream.unwrap_or(false),

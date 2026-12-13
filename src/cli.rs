@@ -208,6 +208,9 @@ pub struct LimitArgs {
    /// Providers the token limit counts, comma separated. Omit to count all.
    #[pound(long, delimiter = ",")]
    metered: Vec<Provider>,
+   /// Percent of the largest plan this token may spend in each rolling window
+   #[pound(long)]
+   plan_percent: Option<f64>,
    /// Serve this token only from the named account, by id, email or label
    #[pound(long)]
    pin_account: Option<String>,
@@ -546,6 +549,7 @@ impl LimitArgs {
          pinned_account,
          providers: self.providers,
          metered: self.metered,
+         plan_percent: self.plan_percent,
       })
    }
 }

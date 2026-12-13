@@ -440,7 +440,34 @@ impl Slots {
 
    pub async fn note_usage(&self, slot: &Slot, mut usage: AccountUsage) {
       usage.observed_at = clock::unix_now();
-      slot.state.lock().await.usage = Some(usage);
+      let longest = usage
+         .windows
+         .iter()
+         .filter(|window| window_seconds(&window.name).is_some())
+         .max_by_key(|window| window_seconds(&window.name))
+         .cloned();
+      let mut state = slot.state.lock().await;
+      let moved = longest.as_ref().is_some_and(|window| {
+         state.usage.as_ref().is_none_or(|held| {
+            !held.windows.iter().any(|old| {
+               old.name == window.name
+                  && (old.utilization - window.utilization).abs() < f64::EPSILON
+            })
+         })
+      });
+      state.usage = Some(usage);
+      drop(state);
+      if let Some(window) = longest.filter(|_| moved)
+         && let Some(seconds) = window_seconds(&window.name)
+         && let Err(err) = self.db.enqueue_plan_sample(
+            slot.id,
+            seconds,
+            window.utilization * 100.0,
+            window.resets_at,
+         )
+      {
+         tracing::warn!("recording plan usage for {} failed: {err}", slot.display);
+      }
    }
 
    /// Keeps the cleanest turn-state token an account's dials have returned,

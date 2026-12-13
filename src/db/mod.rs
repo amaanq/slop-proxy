@@ -151,6 +151,9 @@ const ADDED_COLUMNS: &[(&str, &str, &str)] = &[
       "metered_providers",
       "TEXT NOT NULL DEFAULT ''",
    ),
+   ("api_tokens", "plan_percent", "REAL"),
+   ("api_meter", "provider", "TEXT NOT NULL DEFAULT ''"),
+   ("api_meter", "list_cost_usd", "REAL NOT NULL DEFAULT 0"),
 ];
 
 /// Indexes over columns `ADDED_COLUMNS` introduces, so they are built after

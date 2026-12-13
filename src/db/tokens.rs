@@ -30,8 +30,11 @@ pub struct TokenLimits {
    /// Providers this token may reach. Empty means every one, so a token
    /// created before the column existed keeps its old reach.
    pub providers: Vec<Provider>,
-   /// Providers whose traffic spends `tokens`. Empty means every one.
+   /// Providers whose traffic spends `tokens` and `plan_percent`. Empty means every one.
    pub metered: Vec<Provider>,
+   /// Share of the largest plan, in percent, this token may spend per window,
+   /// priced through `plan_rates`.
+   pub plan_percent: Option<f64>,
 }
 
 impl TokenLimits {
@@ -145,7 +148,7 @@ impl Db {
                "UPDATE api_tokens
              SET request_limit = ?3, token_limit = ?4, window_seconds = ?5, slowdown_ms = ?6,
                  prefer_trusted = ?7, reserved_only = ?8, pinned_account = ?9, allowed_providers = ?10,
-                 metered_providers = ?11
+                 metered_providers = ?11, plan_percent = ?12
              WHERE id = ?1 OR token_prefix = ?2",
                params![
                   id,
@@ -159,6 +162,7 @@ impl Db {
                   limits.pinned_account,
                   TokenLimits::encode(&limits.providers),
                   TokenLimits::encode(&limits.metered),
+                  limits.plan_percent,
                ],
             )?)
          })
@@ -171,7 +175,8 @@ impl Db {
          .call(move |conn| {
             let mut stmt = conn.prepare(
                "SELECT id, user, request_limit, token_limit, window_seconds, slowdown_ms,
-                    prefer_trusted, reserved_only, pinned_account, allowed_providers, metered_providers
+                    prefer_trusted, reserved_only, pinned_account, allowed_providers, metered_providers,
+                    plan_percent
              FROM api_tokens WHERE token_hash = ?1 AND revoked_at IS NULL",
             )?;
             let mut rows = stmt.query_map(params![token_hash], |row| {
@@ -189,7 +194,7 @@ impl Db {
 
 const API_TOKEN_COLS: &str = "id, user, token_prefix, created_at, revoked_at,
    request_limit, token_limit, window_seconds, slowdown_ms, prefer_trusted,
-   reserved_only, pinned_account, allowed_providers, metered_providers";
+   reserved_only, pinned_account, allowed_providers, metered_providers, plan_percent";
 
 fn api_token_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ApiToken> {
    Ok(ApiToken {
@@ -213,6 +218,7 @@ fn limits_from_row(row: &rusqlite::Row<'_>, base: usize) -> rusqlite::Result<Tok
       pinned_account: row.get(base + 6)?,
       providers: TokenLimits::decode(&row.get::<_, String>(base + 7)?),
       metered: TokenLimits::decode(&row.get::<_, String>(base + 8)?),
+      plan_percent: row.get(base + 9)?,
    })
 }
 

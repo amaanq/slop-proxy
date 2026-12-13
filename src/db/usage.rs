@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::ops::{AddAssign, RangeInclusive};
 use std::result::Result as StdResult;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -92,6 +93,7 @@ fn agg_from_row(key: String, row: &Row, base: usize) -> rusqlite::Result<UsageAg
 pub enum AdmissionError {
    RequestLimit { retry_after: i64 },
    TokenLimit { retry_after: i64 },
+   PlanShare { retry_after: i64 },
 }
 
 #[derive(Debug)]
@@ -103,9 +105,9 @@ pub struct Admission {
    pub tokens_remaining: Option<i64>,
    pub reset_after: i64,
    pub slowdown_ms: i64,
-   /// Seconds until the token limit frees up, when it is spent but only
-   /// binds the metered providers the route has not been resolved to yet.
-   pub tokens_spent: Option<i64>,
+   /// Seconds until the token or plan limit frees up, when it is spent but
+   /// only binds the metered providers the route has not been resolved to yet.
+   pub metered_spent: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -120,6 +122,8 @@ pub struct TokenMeter {
    pub token_limit: Option<i64>,
    pub tokens: i64,
    pub tokens_remaining: Option<i64>,
+   pub plan_percent: Option<f64>,
+   pub plan_used_percent: f64,
    pub slowdown_ms: i64,
    pub reset_after_seconds: i64,
 }
@@ -266,6 +270,18 @@ impl Db {
             } else {
                None
             };
+            let plan_spent = match limits.plan_percent {
+               Some(limit) => {
+                  let (used, oldest) = plan_used(&txn, token_id, since)?;
+                  (used >= limit).then(|| retry_after(oldest, window_ms, now))
+               },
+               None => None,
+            };
+            if let Some(retry_after) = plan_spent
+               && limits.metered.is_empty()
+            {
+               return Ok(Err(AdmissionError::PlanShare { retry_after }));
+            }
 
             txn.execute(
                "DELETE FROM api_meter WHERE token_id = ?1 AND ts_ms <= ?2",
@@ -286,7 +302,7 @@ impl Db {
                tokens_remaining: limits.tokens.map(|limit| (limit - tokens).max(0)),
                reset_after: retry_after(oldest_request.or(Some(now)), window_ms, now),
                slowdown_ms: limits.slowdown_ms,
-               tokens_spent,
+               metered_spent: tokens_spent.or(plan_spent),
             }))
          })
          .await
@@ -299,14 +315,16 @@ impl Db {
       };
       let limits = token.limits;
       let since = now.saturating_sub(limits.window_seconds.saturating_mul(1000));
-      let (requests, tokens, oldest): (i64, i64, Option<i64>) = self
+      let (requests, tokens, oldest, plan_used_percent) = self
          .call(move |conn| {
-            Ok(conn.query_row(
+            let (requests, tokens, oldest): (i64, i64, Option<i64>) = conn.query_row(
                "SELECT COUNT(*), COALESCE(SUM(input_tokens + output_tokens), 0), MIN(ts_ms)
              FROM api_meter WHERE token_id = ?1 AND ts_ms > ?2",
                params![token.id, since],
                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-            )?)
+            )?;
+            let (plan_used_percent, _) = plan_used(conn, token.id, since)?;
+            Ok((requests, tokens, oldest, plan_used_percent))
          })
          .await?;
       Ok(Some(TokenMeter {
@@ -320,9 +338,82 @@ impl Db {
          token_limit: limits.tokens,
          tokens,
          tokens_remaining: limits.tokens.map(|limit| (limit - tokens).max(0)),
+         plan_percent: limits.plan_percent,
+         plan_used_percent,
          slowdown_ms: limits.slowdown_ms,
          reset_after_seconds: retry_after(oldest, limits.window_seconds.saturating_mul(1000), now),
       }))
+   }
+
+   /// Logs an account's reported use of its longest limit window, which
+   /// `calibrate_plans` turns into a price per percentage point.
+   pub fn enqueue_plan_sample(
+      &self,
+      account_id: i64,
+      window_seconds: i64,
+      used_percent: f64,
+      resets_at: Option<i64>,
+   ) -> Result<()> {
+      self
+         .writer
+         .0
+         .send(Box::new(move |conn| {
+            if let Err(err) = conn.execute(
+               "INSERT INTO plan_samples (account_id, ts, window_seconds, used_percent, resets_at)
+                VALUES (?1, unixepoch(), ?2, ?3, ?4)",
+               params![account_id, window_seconds, used_percent, resets_at],
+            ) {
+               tracing::error!("writing plan sample failed {err}");
+            }
+         }))
+         .map_err(|_| misstep::report!("database worker stopped"))
+   }
+
+   /// Prices a percentage point of each provider's largest plan as the
+   /// list-price spend that moved an account's window divided by how far it
+   /// moved. The largest plan is the account whose point costs the most.
+   pub async fn calibrate_plans(&self) -> Result<()> {
+      let now = clock::unix_now();
+      self
+         .call(move |conn| {
+            conn.execute(
+               "DELETE FROM plan_samples WHERE ts <= ?1",
+               params![now - PLAN_SAMPLE_RETENTION],
+            )?;
+            let measured = conn
+               .prepare(PLAN_CALIBRATION)?
+               .query_map(params![now - PLAN_LOOKBACK], |row| {
+                  Ok((
+                     row.get::<_, String>(0)?,
+                     row.get::<_, i64>(1)?,
+                     row.get::<_, f64>(2)?,
+                     row.get::<_, f64>(3)?,
+                  ))
+               })?
+               .collect::<rusqlite::Result<Vec<_>>>()?;
+            let mut largest = BTreeMap::<String, (i64, f64)>::new();
+            for (provider, account_id, usd, points) in measured {
+               if points < PLAN_MIN_POINTS {
+                  continue;
+               }
+               let rate = usd / points;
+               let entry = largest.entry(provider).or_insert((account_id, rate));
+               if rate > entry.1 {
+                  *entry = (account_id, rate);
+               }
+            }
+            for (provider, (account_id, rate)) in largest {
+               conn.execute(
+                  "INSERT INTO plan_rates (provider, usd_per_percent, account_id, measured_at)
+                   VALUES (?1, ?2, ?3, ?4)
+                   ON CONFLICT(provider) DO UPDATE SET usd_per_percent = excluded.usd_per_percent,
+                      account_id = excluded.account_id, measured_at = excluded.measured_at",
+                  params![provider, rate, account_id, now],
+               )?;
+            }
+            Ok(())
+         })
+         .await
    }
 
    pub async fn usage_totals(&self, since: i64, until: i64) -> Result<UsageAgg> {
@@ -362,6 +453,42 @@ impl Db {
          )
          .await
    }
+}
+
+/// How far back `calibrate_plans` measures, long enough to span a weekly
+/// window and short enough to follow a plan change.
+const PLAN_LOOKBACK: i64 = 14 * 86400;
+const PLAN_SAMPLE_RETENTION: i64 = 30 * 86400;
+/// Codex reports whole percents, so a shorter climb prices a point mostly
+/// from rounding.
+const PLAN_MIN_POINTS: f64 = 10.0;
+
+/// Per account, the list-price spend between the first and last sample of
+/// each window period and how many points the window climbed across it.
+const PLAN_CALIBRATION: &str = "
+   WITH periods AS (
+      SELECT account_id, MAX(used_percent) - MIN(used_percent) AS points, MIN(ts) AS t0, MAX(ts) AS t1
+      FROM plan_samples WHERE ts > ?1
+      GROUP BY account_id, window_seconds, COALESCE(resets_at, 0) / 3600
+      HAVING MAX(used_percent) > MIN(used_percent))
+   SELECT a.provider, p.account_id,
+      SUM((SELECT COALESCE(SUM(u.list_cost_usd), 0) FROM usage_log u
+           WHERE u.account_id = p.account_id AND u.ts > p.t0 AND u.ts <= p.t1)),
+      SUM(p.points)
+   FROM periods p JOIN accounts a ON a.id = p.account_id
+   GROUP BY p.account_id";
+
+/// A token's metered spend since `since_ms`, in percent of its provider's
+/// largest plan, and the oldest priced request in it. Spend on a provider
+/// with no measured rate counts nothing, since its plan size is unknown.
+fn plan_used(conn: &Connection, token_id: i64, since_ms: i64) -> Result<(f64, Option<i64>)> {
+   Ok(conn.query_row(
+      "SELECT COALESCE(SUM(m.list_cost_usd / r.usd_per_percent), 0), MIN(m.ts_ms)
+       FROM api_meter m JOIN plan_rates r ON r.provider = m.provider
+       WHERE m.token_id = ?1 AND m.ts_ms > ?2 AND m.list_cost_usd > 0",
+      params![token_id, since_ms],
+      |row| Ok((row.get(0)?, row.get(1)?)),
+   )?)
 }
 
 fn retry_after(oldest: Option<i64>, window_ms: i64, now: i64) -> i64 {
@@ -913,8 +1040,20 @@ fn insert_usage(conn: &mut rusqlite::Connection, record: &UsageRecord) -> Result
         )?;
    if let Some(meter_id) = record.meter_id {
       txn.execute(
-         "UPDATE api_meter SET input_tokens = ?2, output_tokens = ?3 WHERE id = ?1",
-         params![meter_id, record.input_tokens, record.output_tokens],
+         "UPDATE api_meter SET input_tokens = ?2, output_tokens = ?3, provider = ?4,
+             list_cost_usd = ?5
+          WHERE id = ?1",
+         params![
+            meter_id,
+            record.input_tokens,
+            record.output_tokens,
+            record
+               .provider
+               .as_ref()
+               .map(Provider::as_str)
+               .unwrap_or_default(),
+            record.list_cost_usd,
+         ],
       )?;
    }
    txn.commit()?;

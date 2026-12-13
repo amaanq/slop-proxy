@@ -141,6 +141,16 @@ pub async fn serve(db: Db, cfg: Config, bind: &str) -> Result<()> {
          reload_state.pools.poll_usage().await;
       }
    }));
+   let plan_state = state.clone();
+   tasks.push(tokio::spawn(async move {
+      let mut tick = time::interval(Duration::from_mins(10));
+      loop {
+         tick.tick().await;
+         if let Err(err) = plan_state.db.calibrate_plans().await {
+            tracing::warn!("pricing plan shares failed: {err}");
+         }
+      }
+   }));
 
    let mut sockets = vec![(Socket::Api, &listener)];
    sockets.extend(

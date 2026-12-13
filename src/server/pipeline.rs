@@ -90,7 +90,7 @@ pub fn admit(
          ),
       )));
    }
-   if let Some(retry_after) = auth.tokens_spent
+   if let Some(retry_after) = auth.metered_spent
       && auth.limits.meters(provider)
    {
       log_rejected(state, auth, endpoint, requested);
@@ -99,7 +99,7 @@ pub fn admit(
          StatusCode::TOO_MANY_REQUESTS,
          "rate_limit_error",
          &format!(
-            "API token token limit exceeded for the {} backend",
+            "API token limit exceeded for the {} backend",
             provider.as_str()
          ),
       );

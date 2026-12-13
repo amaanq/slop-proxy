@@ -87,3 +87,23 @@ CREATE TABLE IF NOT EXISTS usage_log (
 CREATE INDEX IF NOT EXISTS idx_usage_ts         ON usage_log(ts);
 CREATE INDEX IF NOT EXISTS idx_usage_user_ts    ON usage_log(user, ts);
 CREATE INDEX IF NOT EXISTS idx_usage_account_ts ON usage_log(account_id, ts);
+
+-- An account's reported consumption of its longest limit window, one row per
+-- change, so the dollars a percentage point costs can be measured.
+CREATE TABLE IF NOT EXISTS plan_samples (
+  account_id     INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  ts             INTEGER NOT NULL,
+  window_seconds INTEGER NOT NULL,
+  used_percent   REAL    NOT NULL,
+  resets_at      INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_plan_samples_account_ts ON plan_samples(account_id, ts);
+
+-- List-price dollars one percentage point of a provider's largest plan costs,
+-- as last measured from plan_samples.
+CREATE TABLE IF NOT EXISTS plan_rates (
+  provider        TEXT PRIMARY KEY,
+  usd_per_percent REAL    NOT NULL,
+  account_id      INTEGER NOT NULL,
+  measured_at     INTEGER NOT NULL
+);

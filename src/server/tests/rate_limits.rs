@@ -50,6 +50,7 @@ async fn retry_after_on_request_limit_for_both_dialects() {
       &id.to_string(),
       &TokenLimits {
          metered: Vec::new(),
+         plan_percent: None,
          providers: Vec::new(),
          requests: Some(1),
          tokens: None,
@@ -143,6 +144,7 @@ async fn retry_after_on_token_limit() {
       &id.to_string(),
       &TokenLimits {
          metered: Vec::new(),
+         plan_percent: None,
          providers: Vec::new(),
          requests: None,
          tokens: Some(10),
@@ -278,6 +280,7 @@ async fn rate_limit_headers_present_on_success() {
       &id.to_string(),
       &TokenLimits {
          metered: Vec::new(),
+         plan_percent: None,
          providers: Vec::new(),
          requests: Some(5),
          tokens: Some(100_000),

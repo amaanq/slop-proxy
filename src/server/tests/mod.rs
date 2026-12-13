@@ -447,6 +447,7 @@ async fn token_request_limit_enforced() {
       &id.to_string(),
       &TokenLimits {
          metered: Vec::new(),
+         plan_percent: None,
          providers: Vec::new(),
          requests: Some(1),
          tokens: None,

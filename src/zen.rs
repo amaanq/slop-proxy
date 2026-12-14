@@ -112,7 +112,8 @@ impl ZenClient {
          if key.is_none() && index < last && host.drained_until.load(Ordering::Relaxed) > now {
             continue;
          }
-         let url = format!("{}{path}", host.base_url);
+         let family = if path == "/messages" { "anthropic" } else { "openai" };
+         let url = format!("{}/{family}/v1{path}", host.base_url);
          let url = url.as_str();
          let attempt = move |http: reqwest::Client| async move {
             let mut tries = 1;
@@ -176,7 +177,7 @@ impl ZenClient {
 
    pub async fn models(&self) -> Result<Vec<ZenModel>, SendError> {
       let host = &self.hosts[0];
-      let listing_url = format!("{}/models", host.base_url);
+      let listing_url = format!("{}/openai/v1/models", host.base_url);
       let url = listing_url.as_str();
       let response = host
          .egresses
@@ -333,8 +334,8 @@ mod tests {
       let (first_url, first_requests) = spawn_proxy(StatusCode::OK).await;
       let (second_url, second_requests) = spawn_proxy(StatusCode::OK).await;
       let client = ZenClient::new(ZenConfig {
-         base_urls: vec!["http://zen.invalid/v1".into()],
-         go_base_url: "http://zen.invalid/go/v1".into(),
+         base_urls: vec!["http://zen.invalid".into()],
+         go_base_url: "http://zen.invalid/go".into(),
          models_dev_url: "http://models.invalid".into(),
          user_agent: "opencode/1.18.31".into(),
          egress: EgressConfig {
@@ -366,8 +367,8 @@ mod tests {
       let second = second_requests.lock().await;
       assert_eq!(first.len(), 1);
       assert_eq!(second.len(), 1);
-      assert_eq!(first[0].0, "http://zen.invalid/v1/models");
-      assert_eq!(second[0].0, "http://zen.invalid/v1/responses");
+      assert_eq!(first[0].0, "http://zen.invalid/openai/v1/models");
+      assert_eq!(second[0].0, "http://zen.invalid/openai/v1/responses");
    }
 
    #[tokio::test]
@@ -375,8 +376,8 @@ mod tests {
       let (limited_url, limited_requests) = spawn_proxy(StatusCode::TOO_MANY_REQUESTS).await;
       let (working_url, working_requests) = spawn_proxy(StatusCode::OK).await;
       let client = ZenClient::new(ZenConfig {
-         base_urls: vec!["http://zen.invalid/v1".into()],
-         go_base_url: "http://zen.invalid/go/v1".into(),
+         base_urls: vec!["http://zen.invalid".into()],
+         go_base_url: "http://zen.invalid/go".into(),
          models_dev_url: "http://models.invalid".into(),
          user_agent: "opencode/1.18.31".into(),
          egress: EgressConfig {
@@ -439,8 +440,8 @@ mod tests {
          proxies.push(spawn_proxy(StatusCode::TOO_MANY_REQUESTS).await);
       }
       let client = ZenClient::new(ZenConfig {
-         base_urls: vec!["http://zen.invalid/v1".into()],
-         go_base_url: "http://zen.invalid/go/v1".into(),
+         base_urls: vec!["http://zen.invalid".into()],
+         go_base_url: "http://zen.invalid/go".into(),
          models_dev_url: "http://models.invalid".into(),
          user_agent: "opencode/1.18.31".into(),
          egress: EgressConfig {

@@ -171,10 +171,10 @@ impl Default for ZenConfig {
    fn default() -> Self {
       Self {
          base_urls: vec![
-            "https://opencode.ai/inference/v1".into(),
-            "https://dev.opencode.ai/inference/v1".into(),
+            "https://opencode.ai/inference".into(),
+            "https://dev.opencode.ai/inference".into(),
          ],
-         go_base_url: "https://opencode.ai/inference/go/openai/v1".into(),
+         go_base_url: "https://opencode.ai/inference/go".into(),
          models_dev_url: "https://models.dev/api.json".into(),
          user_agent: "opencode/latest/2.1.4/cli".into(),
          egress: EgressConfig::default(),

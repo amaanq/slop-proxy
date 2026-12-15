@@ -95,7 +95,7 @@ pub fn gemini_entries(state: &AppState, catalogs: &Catalogs) -> Vec<ModelEntry> 
    catalogs
       .gemini
       .iter()
-      .filter(|model| state.cfg.models.route(&model.id) == Provider::Gemini)
+      .filter(|model| state.route(&model.id) == Provider::Gemini)
       .map(|model| ModelEntry::new(model.id.clone(), "google", model.context_window))
       .collect()
 }
@@ -105,7 +105,7 @@ fn zen_responses_models<'cat>(
    catalogs: &'cat Catalogs,
 ) -> impl Iterator<Item = &'cat ZenModel> {
    catalogs.zen.iter().filter(|model| {
-      state.cfg.models.route(&model.id) == Provider::Zen
+      state.route(&model.id) == Provider::Zen
          && state.cfg.models.zen_dialect(&model.id) != ZenDialect::Messages
    })
 }
@@ -234,21 +234,20 @@ fn messages_catalog(state: &AppState) -> Catalog {
       catalogs
          .glm
          .iter()
-         .filter(|model| state.cfg.models.route(&model.id) == Provider::Glm)
+         .filter(|model| state.route(&model.id) == Provider::Glm)
          .cloned(),
    );
    data.extend(
       catalogs
          .deepseek
          .iter()
-         .filter(|id| state.cfg.models.route(id) == Provider::DeepSeek)
+         .filter(|id| state.route(id) == Provider::DeepSeek)
          .map(|id| synthetic(id.clone())),
    );
    data.extend(
       catalogs
          .radiance
          .iter()
-         .filter(|id| state.cfg.models.route(id) == Provider::Radiance)
          .map(|id| synthetic(id.clone())),
    );
    data.extend(
@@ -344,14 +343,13 @@ pub async fn models(
       catalogs
          .copilot
          .iter()
-         .filter(|id| state.cfg.models.route(id) == Provider::Copilot)
+         .filter(|id| state.route(id) == Provider::Copilot)
          .map(|id| ModelEntry::new(id.clone(), "github", None)),
    );
    data.extend(
       catalogs
          .radiance
          .iter()
-         .filter(|id| state.cfg.models.route(id) == Provider::Radiance)
          .map(|id| ModelEntry::new(id.clone(), "radiance", None)),
    );
 

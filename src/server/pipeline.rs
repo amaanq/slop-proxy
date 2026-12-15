@@ -75,7 +75,7 @@ pub fn admit(
          &format!("{model} is blocked on this proxy"),
       )));
    }
-   let provider = state.cfg.models.route(model);
+   let provider = state.route(model);
    if !auth.limits.may_use(provider) {
       log_rejected(state, auth, endpoint, requested);
       // Names the provider the token lacks, so a scoped key does not read as

@@ -40,6 +40,7 @@ use crate::db::Db;
 use crate::db::usage::UsageRecord;
 use crate::pool::Pools;
 use crate::pricing::{Prices, Tokens};
+use crate::provider::Provider;
 use crate::server::handoff::{Inherited, Predecessor, Socket};
 use crate::translate::UsageCapture;
 
@@ -69,6 +70,15 @@ impl AppState {
             None
          },
       }
+   }
+
+   /// A model the radiance server lists right now routes there, so a newly served model needs no
+   /// pattern. The configured patterns decide every other name.
+   pub fn route(&self, model: &str) -> Provider {
+      if self.pools.catalogs().radiance.iter().any(|id| id == model) {
+         return Provider::Radiance;
+      }
+      self.cfg.models.route(model)
    }
 }
 

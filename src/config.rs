@@ -298,7 +298,8 @@ pub struct ModelsConfig {
    /// Model patterns relayed verbatim to `OpenRouter` over /v1/messages.
    pub openrouter_patterns: Vec<String>,
    /// Model patterns relayed verbatim to a radiance server over /v1/messages.
-   /// Empty by default, set to opt in.
+   /// An id the server lists routes there without one, so these only cover
+   /// names asked for while it is down or before its first listing.
    pub radiance_patterns: Vec<String>,
    /// Model patterns refused on every surface, whichever backend serves them.
    pub blocked_patterns: Vec<String>,

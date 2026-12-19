@@ -68,6 +68,8 @@ pub struct ModelEntry {
    pub context_length: Option<i64>,
    #[serde(skip_serializing_if = "Vec::is_empty")]
    pub input: Vec<String>,
+   #[serde(skip_serializing_if = "Option::is_none")]
+   pub capabilities: Option<Map<String, Value>>,
 }
 
 impl ModelEntry {
@@ -79,6 +81,7 @@ impl ModelEntry {
          owned_by,
          context_length,
          input: Vec::new(),
+         capabilities: None,
       }
    }
 }
@@ -248,7 +251,7 @@ fn messages_catalog(state: &AppState) -> Catalog {
       catalogs
          .radiance
          .iter()
-         .map(|id| synthetic(id.clone())),
+         .map(|model| synthetic(model.id.clone())),
    );
    data.extend(
       catalogs
@@ -350,7 +353,10 @@ pub async fn models(
       catalogs
          .radiance
          .iter()
-         .map(|id| ModelEntry::new(id.clone(), "radiance", None)),
+         .map(|model| ModelEntry {
+            capabilities: model.capabilities.clone(),
+            ..ModelEntry::new(model.id.clone(), "radiance", None)
+         }),
    );
 
    Json(ModelList {

@@ -4,9 +4,22 @@ use axum::body::Bytes;
 
 use crate::config::RelayConfig;
 use crate::egress::Egresses;
-use crate::upstream::{Classify, IdList, SendError, classify, json};
+use crate::upstream::{Classify, SendError, classify, json};
+use serde_json::{Map, Value};
 
 const BASE_URL: &str = "http://[::1]:8080";
+
+#[derive(serde::Deserialize)]
+pub struct RadianceModel {
+   pub id: String,
+   #[serde(default)]
+   pub capabilities: Option<Map<String, Value>>,
+}
+
+#[derive(serde::Deserialize)]
+struct RadianceModelList {
+   data: Vec<RadianceModel>,
+}
 
 pub struct RadianceClient {
    egresses: Egresses,
@@ -23,7 +36,7 @@ impl RadianceClient {
       &self.egresses
    }
 
-   pub async fn models(&self, key: &str) -> Result<Vec<String>, SendError> {
+   pub async fn models(&self, key: &str) -> Result<Vec<RadianceModel>, SendError> {
       let resp = self
          .egresses
          .send(|http| {
@@ -33,8 +46,8 @@ impl RadianceClient {
                .send()
          })
          .await?;
-      let listing: IdList = json(resp, Classify::STRICT).await?;
-      Ok(listing.data.into_iter().map(|entry| entry.id).collect())
+      let listing: RadianceModelList = json(resp, Classify::STRICT).await?;
+      Ok(listing.data)
    }
 
    pub async fn post(

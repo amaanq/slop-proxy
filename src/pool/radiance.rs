@@ -1,4 +1,4 @@
-use crate::radiance::RadianceClient;
+use crate::radiance::{RadianceClient, RadianceModel};
 use crate::pool::{Backend, Pool, Relay, Route, Slot};
 use crate::provider::Provider;
 use crate::upstream::SendError;
@@ -7,7 +7,7 @@ use crate::upstream::SendError;
 pub type RadiancePool = Pool<RadianceClient>;
 
 impl RadiancePool {
-   pub async fn models(&self) -> Option<Vec<String>> {
+   pub async fn models(&self) -> Option<Vec<RadianceModel>> {
       self
          .first_answer(async |backend, key, _| backend.models(key).await)
          .await

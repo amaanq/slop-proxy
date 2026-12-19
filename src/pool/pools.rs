@@ -21,7 +21,7 @@ use crate::gemini::client::GeminiClient;
 use crate::gemini::types::ListedModel;
 use crate::glm::GlmClient;
 use crate::openrouter::OpenRouterClient;
-use crate::radiance::RadianceClient;
+use crate::radiance::{RadianceClient, RadianceModel};
 use crate::pool::anthropic::AnthropicPool;
 use crate::pool::codex::CodexPool;
 use crate::pool::copilot::CopilotPool;
@@ -107,7 +107,7 @@ pub struct Catalogs {
    pub zen: Arc<[ZenModel]>,
    pub glm: Arc<[Model]>,
    pub deepseek: Arc<[String]>,
-   pub radiance: Arc<[String]>,
+   pub radiance: Arc<[RadianceModel]>,
    pub copilot: Arc<[String]>,
 }
 

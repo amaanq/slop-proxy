@@ -75,7 +75,13 @@ impl AppState {
    /// A model the radiance server lists right now routes there, so a newly served model needs no
    /// pattern. The configured patterns decide every other name.
    pub fn route(&self, model: &str) -> Provider {
-      if self.pools.catalogs().radiance.iter().any(|id| id == model) {
+      if self
+         .pools
+         .catalogs()
+         .radiance
+         .iter()
+         .any(|entry| entry.id == model)
+      {
          return Provider::Radiance;
       }
       self.cfg.models.route(model)
